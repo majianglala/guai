@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>👾 怪物忍者</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  background: #1a0a2e;
+  font-family: 'Arial', sans-serif;
+}
+canvas {
+  display: block;
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+}
+#ui-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+#score-display {
+  position: absolute;
+  top: 30px; left: 30px;
+  color: #fff;
+  font-size: 48px;
+  font-weight: bold;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.5), 0 0 30px rgba(255,200,0,0.3);
+  pointer-events: none;
+}
+
+#best-display { position:absolute; top:30px; right:30px; color:#ffd700; font-size:22px; font-weight:bold; text-shadow:0 0 15px rgba(255,215,0,0.4); pointer-events:none; }
+#combo-display {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffd700;
+  font-size: 60px;
+  font-weight: bold;
+  text-shadow: 0 0 30px rgba(255,215,0,0.8);
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+#menu-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(20,10,40,0.85) 0%, rgba(0,0,0,0.95) 100%);
+  z-index: 20;
+}
+#menu-overlay.hidden { display: none; }
+#game-title {
+  font-size: clamp(40px, 8vw, 80px);
+  font-weight: bold;
+  color: #ffd700;
+  text-shadow: 0 0 40px rgba(255,200,0,0.6), 0 4px 8px rgba(0,0,0,0.5);
+  margin-bottom: 10px;
+}
+#game-subtitle {
+  font-size: clamp(14px, 3vw, 24px);
+  color: #ccc;
+  margin-bottom: 50px;
+  letter-spacing: 4px;
+}
+#start-btn {
+  padding: 18px 60px;
+  font-size: clamp(20px, 4vw, 32px);
+  font-weight: bold;
+  color: #fff;
+  background: linear-gradient(135deg, #ff4444, #cc0000);
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 6px 30px rgba(255,0,0,0.4);
+  transition: transform 0.15s, box-shadow 0.15s;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#start-btn:active { transform: scale(0.95); box-shadow: 0 4px 20px rgba(255,0,0,0.3); }
+#gameover-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.8);
+  z-index: 20;
+}
+#gameover-overlay.hidden { display: none; }
+#gameover-title {
+  font-size: clamp(36px, 7vw, 64px);
+  font-weight: bold;
+  color: #ff4444;
+  text-shadow: 0 0 30px rgba(255,0,0,0.6);
+  margin-bottom: 10px;
+}
+#gameover-score {
+  font-size: clamp(24px, 5vw, 40px);
+  color: #ffd700;
+  margin-bottom: 8px;
+}
+#gameover-best {
+  font-size: clamp(16px, 3vw, 24px);
+  color: #aaa;
+  margin-bottom: 40px;
+}
+#restart-btn {
+  padding: 16px 50px;
+  font-size: clamp(18px, 3.5vw, 28px);
+  font-weight: bold;
+  color: #fff;
+  background: linear-gradient(135deg, #ff8c00, #ff6600);
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 6px 30px rgba(255,140,0,0.4);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#restart-btn:active { transform: scale(0.95); }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui-overlay">
+  <div id="score-display">0</div>
+  <div id="best-display"></div>
+  <div id="combo-display"></div>
+</div>
+
+<div id="menu-overlay">
+  <div id="game-title">👾 怪物忍者</div>
+  <div id="game-subtitle">滑动切怪物 · 避开炸弹</div>
+  <button id="start-btn">开始游戏</button>
+</div>
+
+<div id="gameover-overlay" class="hidden">
+  <div id="gameover-title">游戏结束</div>
+  <div id="gameover-score">得分: 0</div>
+  <div id="gameover-best">最高分: 0</div>
+  <button id="restart-btn">再来一局</button>
+</div>
+
+<script>
+// ==================== 水果忍者游戏 ====================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreDisplay = document.getElementById('score-display');
+const bestDisplay = document.getElementById('best-display');
+const comboDisplay = document.getElementById('combo-display');
+const menuOverlay = document.getElementById('menu-overlay');
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const gameoverScore = document.getElementById('gameover-score');
+const gameoverBest = document.getElementById('gameover-best');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+
+// 画布尺寸
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// 常量
+const GRAVITY = 980;
+const SPAWN_INTERVAL_MIN = 0.35, SPAWN_INTERVAL_MAX = 1.0;
+const MAX_FRUITS_BASE = 8, MAX_PARTICLES = 150;
+const TRAIL_LENGTH = 20, TRAIL_MIN_DIST = 5;
+const COMBO_TIMEOUT = 0.3, BOMB_CHANCE = 0.12;
+
+// 怪物定义: emoji, name, r, points, weight, color
+const MONSTER_DEFS = [
+  { emoji:'👾', name:'alien', r:32, points:1, weight:1.0, color:'#9b59b6' },
+  { emoji:'👻', name:'ghost', r:30, points:1, weight:1.2, color:'#ecf0f1' },
+  { emoji:'🧟', name:'zombie', r:36, points:2, weight:0.8, color:'#27ae60' },
+  { emoji:'👹', name:'ogre', r:38, points:2, weight:0.7, color:'#c0392b' },
+  { emoji:'👺', name:'goblin', r:30, points:2, weight:0.9, color:'#e74c3c' },
+  { emoji:'🐲', name:'dragon', r:45, points:3, weight:0.6, color:'#2ecc71' },
+  { emoji:'🦖', name:'trex', r:42, points:3, weight:0.5, color:'#27ae60' },
+  { emoji:'🦕', name:'dino', r:40, points:2, weight:0.7, color:'#3498db' },
+  { emoji:'🕷', name:'spider', r:24, points:2, weight:1.3, color:'#1a1a2e' },
+  { emoji:'🦂', name:'scorpion', r:28, points:2, weight:1.1, color:'#e67e22' },
+  { emoji:'🐍', name:'snake', r:26, points:1, weight:1.4, color:'#2ecc71' },
+  { emoji:'🦑', name:'squid', r:34, points:2, weight:0.8, color:'#e74c3c' },
+  { emoji:'🐙', name:'octopus', r:36, points:2, weight:0.7, color:'#9b59b6' },
+  { emoji:'🦇', name:'bat', r:25, points:1, weight:1.5, color:'#34495e' },
+  { emoji:'🐊', name:'croc', r:40, points:3, weight:0.5, color:'#556b2f' },
+  { emoji:'🧛', name:'vampire', r:32, points:2, weight:0.9, color:'#8e44ad' },
+  { emoji:'🧌', name:'troll', r:36, points:2, weight:0.7, color:'#795548' },
+  { emoji:'🦈', name:'shark', r:38, points:2, weight:0.8, color:'#2980b9' },
+  { emoji:'🧙', name:'wizard', r:33, points:2, weight:0.9, color:'#8e44ad' },
+  { emoji:'🦀', name:'crab', r:28, points:1, weight:1.2, color:'#d35400' },
+  { emoji:'🐸', name:'frog', r:27, points:1, weight:1.3, color:'#27ae60' },
+  { emoji:'🦎', name:'lizard', r:26, points:1, weight:1.4, color:'#2ecc71' },
+  { emoji:'🐛', name:'bug', r:18, points:2, weight:1.6, color:'#f39c12' },
+  { emoji:'🪲', name:'beetle', r:22, points:2, weight:1.4, color:'#8b4513' },
+  { emoji:'🪳', name:'roach', r:20, points:3, weight:1.5, color:'#5c3a1e' },
+  { emoji:'🐜', name:'ant', r:14, points:3, weight:1.8, color:'#1a1a2e' },
+];
+
+// 游戏状态
+const STATE = { MENU:0, PLAYING:1, GAMEOVER:2 };
+let state = STATE.MENU;
+let score = 0, bestScore = 0;
+let fruits = [], bombs = [], particles = [], bladeTrail = [];
+let spawnTimer = 0, comboTimer = 0, comboCount = 0, difficulty = 1, gameTime = 0;
+let isTouching = false, lastX = 0, lastY = 0, lastTime = 0;
+
+try { bestScore = parseInt(localStorage.getItem('fruitninja_best')||'0'); } catch(e){}
+
+// 工具函数
+function rand(min,max){ return Math.random()*(max-min)+min; }
+function randInt(min,max){ return Math.floor(rand(min,max+1)); }
+function dist(x1,y1,x2,y2){ const dx=x2-x1,dy=y2-y1; return Math.sqrt(dx*dx+dy*dy); }
+
+// 水果类
+class Fruit {
+  constructor(){
+    const d = MONSTER_DEFS[randInt(0,MONSTER_DEFS.length-1)];
+    this.def=d; this.x=rand(W*0.15,W*0.85); this.y=H+d.r+20; this.r=d.r;
+    this.vx=rand(-180,180)*d.weight; this.vy=rand(-1100,-750)*d.weight;
+    this.rot=rand(0,Math.PI*2); this.rotSpeed=rand(-5,5);
+    this.sliced=false; this.missed=false; this.cutAngle=0;
+    this.h1x=0; this.h1y=0; this.h1vx=0; this.h1vy=0;
+    this.h2x=0; this.h2y=0; this.h2vx=0; this.h2vy=0;
+  }
+  update(dt){
+    if(this.sliced){
+      this.h1x+=this.h1vx*dt; this.h1y+=this.h1vy*dt; this.h1vy+=GRAVITY*dt;
+      this.h2x+=this.h2vx*dt; this.h2y+=this.h2vy*dt; this.h2vy+=GRAVITY*dt;
+    }else{
+      this.vy+=GRAVITY*dt; this.x+=this.vx*dt; this.y+=this.vy*dt; this.rot+=this.rotSpeed*dt;
+      if(this.y>H+this.r+100) this.missed=true;
+    }
+  }
+  draw(ctx){
+    const d=this.def, sz=this.r*2;
+    if(!this.sliced){
+      ctx.save(); ctx.translate(this.x,this.y); ctx.rotate(this.rot);
+      ctx.font=sz+'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#fff'; ctx.fillText(d.emoji,0,0);
+      ctx.restore();
+    }else{
+      const a=this.cutAngle, pd=this.r*0.3;
+      const h1cx=this.h1x+Math.cos(a)*pd, h1cy=this.h1y+Math.sin(a)*pd;
+      const h2cx=this.h2x-Math.cos(a)*pd, h2cy=this.h2y-Math.sin(a)*pd;
+      for(const [cx,cy,start] of [[h1cx,h1cy,a],[h2cx,h2cy,a+Math.PI]]){
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx,cy,this.r,start,start+Math.PI); ctx.closePath(); ctx.clip();
+        ctx.font=sz+'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillStyle='#fff'; ctx.fillText(d.emoji,cx,cy);
+        ctx.restore();
+      }
+    }
+  
+  }
+}
+
+// 炸弹类
+class Bomb {
+  constructor(){
+    this.x=rand(W*0.1,W*0.9); this.y=H+36; this.r=30;
+    this.vx=rand(-150,150); this.vy=rand(-1000,-650);
+    this.rot=0; this.sliced=false; this.missed=false;
+    this.fuseTimer=0; this.sparks=[];
+  }
+  update(dt){
+    this.vy+=GRAVITY*dt; this.x+=this.vx*dt; this.y+=this.vy*dt; this.rot+=3*dt;
+    this.fuseTimer+=dt;
+    if(this.fuseTimer>0.06){ this.fuseTimer=0;
+      this.sparks.push({x:this.x+Math.cos(this.rot+2.2)*this.r*0.5,y:this.y+Math.sin(this.rot+2.2)*this.r*0.5,vx:rand(-40,40),vy:rand(-80,-30),life:0.3});
+    }
+    for(let i=this.sparks.length-1;i>=0;i--){ const p=this.sparks[i]; p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt; if(p.life<=0)this.sparks.splice(i,1); }
+    if(this.y>H+this.r+100) this.missed=true;
+  }
+  draw(ctx){
+    ctx.save(); ctx.translate(this.x,this.y);
+    ctx.beginPath(); ctx.arc(0,0,this.r,0,Math.PI*2);
+    const grad=ctx.createRadialGradient(-5,-8,this.r*0.1,0,0,this.r);
+    grad.addColorStop(0,'#555'); grad.addColorStop(0.7,'#111'); grad.addColorStop(1,'#000');
+    ctx.fillStyle=grad; ctx.fill(); ctx.strokeStyle='#333'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(-this.r*0.25,-this.r*0.3,this.r*0.2,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fill();
+    const fl=this.r*1.2, sx=Math.sin(this.rot)*fl, sy=-this.r-fl*0.6;
+    ctx.beginPath(); ctx.moveTo(0,-this.r); ctx.lineTo(sx,sy);
+    ctx.strokeStyle='#8B4513'; ctx.lineWidth=3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx,sy,6,0,Math.PI*2); ctx.fillStyle='#ff6600'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx,sy,3,0,Math.PI*2); ctx.fillStyle='#ffcc00'; ctx.fill();
+    ctx.restore();
+    for(const p of this.sparks){ ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fillStyle='rgba(255,180,0,'+(p.life/0.3)+')'; ctx.fill(); }
+  }
+}
+
+// 粒子类
+class ParticleGroup {
+  constructor(x,y,color,count){
+    this.parts=[];
+    let rgb=color;
+    if(rgb[0]==='#')rgb=parseInt(rgb.slice(1,3),16)+','+parseInt(rgb.slice(3,5),16)+','+parseInt(rgb.slice(5,7),16);
+    for(let i=0;i<count;i++){ const a=rand(0,Math.PI*2), s=rand(80,300);
+      this.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-rand(0,200),life:rand(0.3,0.8),r:rand(3,8),rgb});
+    }
+  }
+  update(dt){ for(const p of this.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=GRAVITY*0.5*dt; p.life-=dt; } this.parts=this.parts.filter(p=>p.life>0); }
+  draw(ctx){ for(const p of this.parts){ let a=p.life/0.8; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fillStyle='rgba('+p.rgb+','+a+')'; ctx.fill(); } }
+  get alive(){ return this.parts.length>0; }
+}
+
+// 刀光
+function addTrail(x,y){ bladeTrail.push({x,y,life:0.1}); if(bladeTrail.length>TRAIL_LENGTH)bladeTrail.shift(); }
+function updTrail(dt){ for(const p of bladeTrail)p.life-=dt; bladeTrail=bladeTrail.filter(p=>p.life>0); }
+function drawTrail(ctx){
+  if(bladeTrail.length<2)return;
+  for(let i=1;i<bladeTrail.length;i++){
+    const p0=bladeTrail[i-1], p1=bladeTrail[i], a=p1.life/0.1;
+    ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y);
+    ctx.lineWidth=3+a*4; ctx.strokeStyle='rgba(255,255,255,'+(a*0.9)+')'; ctx.lineCap='round'; ctx.stroke();
+    ctx.lineWidth=7+a*8; ctx.strokeStyle='rgba(255,220,180,'+(a*0.3)+')'; ctx.stroke();
+  }
+}
+
+// 线段与圆碰撞
+function lineCircle(x1,y1,x2,y2,cx,cy,r){
+  const dx=x2-x1, dy=y2-y1, fx=x1-cx, fy=y1-cy;
+  const a=dx*dx+dy*dy, b=2*(fx*dx+fy*dy), c=fx*fx+fy*fy-r*r;
+  let d=b*b-4*a*c; if(d<0)return false;
+  d=Math.sqrt(d); const t1=(-b-d)/(2*a), t2=(-b+d)/(2*a);
+  return (t1>=0&&t1<=1)||(t2>=0&&t2<=1)||(t1<0&&t2>1);
+}
+
+// 切水果检测
+function checkSlice(x1,y1,x2,y2){
+  for(const f of fruits){
+    if(f.sliced)continue;
+    if(lineCircle(x1,y1,x2,y2,f.x,f.y,f.r)){
+      f.sliced=true; f.cutAngle=Math.atan2(y2-y1,x2-x1);
+      const ps=150, nx=-(y2-y1), ny=x2-x1, l=Math.sqrt(nx*nx+ny*ny)||1;
+      f.h1x=f.x; f.h1y=f.y; f.h2x=f.x; f.h2y=f.y;
+      f.h1vx=(nx/l)*ps+f.vx; f.h1vy=(ny/l)*ps+f.vy;
+      f.h2vx=-(nx/l)*ps+f.vx; f.h2vy=-(ny/l)*ps+f.vy;
+      let sp=Math.sqrt((x2-x1)*(x2-x1)+(y2-y1)*(y2-y1))*60; playSlice(sp); particles.push(new ParticleGroup(f.x,f.y,f.def.color),15);
+      comboCount++; comboTimer=COMBO_TIMEOUT; if(comboCount>1)playCombo(comboCount);
+      score+=f.def.points*comboCount; updateScoreUI();
+    }
+  }
+  for(const b of bombs){
+    if(b.sliced)continue;
+    if(lineCircle(x1,y1,x2,y2,b.x,b.y,b.r)){
+      b.sliced=true;
+      playBomb(); for(let i=0;i<30;i++){ particles.push(new ParticleGroup(b.x,b.y,'#ff4400',8)); particles.push(new ParticleGroup(b.x,b.y,'#ffaa00',8)); }
+      endGame(); return;
+    }
+  }
+}
+
+// UI更新
+function updateScoreUI(){ scoreDisplay.textContent=score; if(bestDisplay)bestDisplay.textContent='最高: '+bestScore; }function showCombo(){
+  if(comboCount<=1)return;
+  comboDisplay.textContent=comboCount+' 连击!'; comboDisplay.style.opacity='1';
+  comboDisplay.style.fontSize=(50+comboCount*8)+'px';
+  setTimeout(()=>{comboDisplay.style.opacity='0';},300);
+}
+
+function endGame(){
+  state=STATE.GAMEOVER;
+  
+  if(score>bestScore){bestScore=score;try{localStorage.setItem('fruitninja_best',bestScore);}catch(e){}}
+gameoverScore.textContent='得分: '+score; gameoverBest.textContent='最高分: '+bestScore;
+if(bestDisplay)bestDisplay.textContent='最高: '+bestScore;
+  stopBGM(); gameoverOverlay.classList.remove('hidden');
+}
+
+function startGame(){
+  score=0; fruits=[]; bombs=[]; particles=[]; bladeTrail=[];
+  spawnTimer=0; comboTimer=0; comboCount=0; difficulty=1; gameTime=0; isTouching=false;
+  updateScoreUI();
+  menuOverlay.classList.add('hidden'); gameoverOverlay.classList.add('hidden');
+  state=STATE.PLAYING; lastTime=performance.now()/1000; initAudio(); startBGM();
+}
+
+// 主循环
+function update(dt){
+  if(dt>0.1)dt=0.1;
+  gameTime+=dt; let td=1+gameTime*0.02; difficulty=td<2.2?td:2.2;
+  const si=Math.max(0.4,SPAWN_INTERVAL_MAX-difficulty*0.18);
+  updTrail(dt);
+  spawnTimer+=dt;
+  if(spawnTimer>=si&&state===STATE.PLAYING){
+    spawnTimer=0;
+    const total=fruits.filter(f=>!f.sliced).length+bombs.filter(b=>!b.sliced).length;
+    if(total<MAX_FRUITS_BASE+Math.floor(difficulty)){
+      if(Math.random()<BOMB_CHANCE) { let b=new Bomb(); b.vy*=difficulty; b.vx*=difficulty; bombs.push(b); } else { let f=new Fruit(); f.vy*=difficulty; f.vx*=difficulty; fruits.push(f); playLaunch(); }
+      if(Math.random()<0.3*difficulty&&total<MAX_FRUITS_BASE+Math.floor(difficulty)-1) { let f2=new Fruit(); f2.vy*=difficulty; f2.vx*=difficulty; fruits.push(f2); }
+    }
+  }
+  for(const f of fruits) f.update(dt);
+  for(const b of bombs) b.update(dt);
+  if(state===STATE.PLAYING){
+    for(const f of fruits){ f.missed=false; }
+    for(const b of bombs) b.missed=false;
+  }
+  for(const p of particles) if(p&&p.update)p.update(dt);
+  if(comboTimer>0){ comboTimer-=dt; if(comboTimer<=0){ if(comboCount>1)showCombo(); comboCount=0; } }
+  fruits=fruits.filter(f=>f.sliced?(f.h1y<H+100||f.h2y<H+100):!(f.x<-100||f.x>W+100||f.y>H+200));
+  bombs=bombs.filter(b=>b.sliced?false:!(b.x<-100||b.x>W+100||b.y>H+200));
+  particles=particles.filter(p=>p.alive);
+  if(particles.length>MAX_PARTICLES)particles.splice(0,particles.length-MAX_PARTICLES);
+}
+
+function drawBg(){
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#1a0533'); grad.addColorStop(0.5,'#2d1050'); grad.addColorStop(1,'#1a0a2e');
+  ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+  const t=performance.now()/1000;
+  for(let i=0;i<30;i++){ const bx=(i*137.5+t*10)%W, by=(i*97.3+t*5)%H; ctx.beginPath(); ctx.arc(bx,by,1.5,0,Math.PI*2); ctx.save(); ctx.globalAlpha=0.02; ctx.fill(); ctx.restore(); }
+}
+
+function draw(){
+  ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1; ctx.clearRect(0,0,W,H); drawBg();
+  for(const b of bombs) if(!b.sliced) b.draw(ctx);
+  for(const f of fruits) f.draw(ctx);
+  for(const p of particles) if(p&&p.draw)p.draw(ctx);
+  drawTrail(ctx);
+}
+
+function loop(ts){
+  const now=ts/1000, dt=Math.min(now-lastTime,0.1); lastTime=now;
+  if(state===STATE.PLAYING) update(dt);
+  else { updTrail(dt); for(const p of particles) if(p&&p.update)p.update(dt); particles=particles.filter(p=>p.alive); }
+  draw(); requestAnimationFrame(loop);
+}
+
+// 输入处理
+function getPos(e){
+  if(e.touches&&e.touches.length>0)return{x:e.touches[0].clientX,y:e.touches[0].clientY};
+  if(e.changedTouches&&e.changedTouches.length>0)return{x:e.changedTouches[0].clientX,y:e.changedTouches[0].clientY};
+  return{x:e.clientX,y:e.clientY};
+}
+function onStart(e){ if(state!==STATE.PLAYING)return; e.preventDefault(); isTouching=true; const p=getPos(e); lastX=p.x; lastY=p.y; bladeTrail=[]; startSwipeSound(); }
+function onMove(e){ if(!isTouching||state!==STATE.PLAYING)return; e.preventDefault(); const p=getPos(e); if(Math.abs(p.x-lastX)>TRAIL_MIN_DIST||Math.abs(p.y-lastY)>TRAIL_MIN_DIST){ let swipeSpeed=Math.sqrt((p.x-lastX)*(p.x-lastX)+(p.y-lastY)*(p.y-lastY))*60; checkSlice(lastX,lastY,p.x,p.y); addTrail(p.x,p.y); updateSwipePitch(swipeSpeed); } lastX=p.x; lastY=p.y; }
+function onEnd(e){ if(!isTouching)return; e.preventDefault(); isTouching=false; bladeTrail=[]; stopSwipeSound(); }
+
+canvas.addEventListener('touchstart',onStart,{passive:false});
+canvas.addEventListener('touchmove',onMove,{passive:false});
+canvas.addEventListener('touchend',onEnd); canvas.addEventListener('touchcancel',onEnd);
+canvas.addEventListener('mousedown',onStart);
+canvas.addEventListener('mousemove',e=>{ if(isTouching) onMove(e); });
+canvas.addEventListener('mouseup',onEnd); canvas.addEventListener('mouseleave',onEnd);
+
+document.addEventListener('touchmove',e=>{ if(state===STATE.PLAYING)e.preventDefault(); },{passive:false});
+
+startBtn.addEventListener('click',startGame);
+startBtn.addEventListener('touchend',e=>{ e.preventDefault(); startGame(); });
+restartBtn.addEventListener('click',startGame);
+restartBtn.addEventListener('touchend',e=>{ e.preventDefault(); startGame(); });
+
+updateScoreUI(); gameoverBest.textContent='最高分: '+bestScore;
+lastTime=performance.now()/1000;
+requestAnimationFrame(loop);
+console.log('👾 怪物忍者已就绪！');
+
+
+// ==================== 音效系统(干净版) ====================
+let audioCtx=null, audioReady=false;
+function initAudio(){
+  if(audioCtx){ audioCtx.resume().then(()=>audioReady=true); return; }
+  try{audioCtx=new(window.AudioContext||window.webkitAudioContext)();audioCtx.resume().then(()=>audioReady=true);}catch(e){}
+}
+document.addEventListener('click',initAudio,{once:true});
+document.addEventListener('touchstart',initAudio,{once:true});
+function ea(){ if(!audioCtx)initAudio(); if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume(); audioReady=true; }
+function sf(fn){ ea(); try{fn();}catch(e){} }
+
+// ===== 切怪声 - 最重要的音效 =====
+function mkSlice(speed){
+  let t=audioCtx.currentTime, v=Math.min(1,0.5+speed*0.02);
+  // 主刀刃: 超高频正弦扫到中高频，音量大，清脆
+  let o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(3500+speed*10,t); o.frequency.exponentialRampToValueAtTime(1200,t+0.08);
+  g.gain.setValueAtTime(v*0.7,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.1);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.1);
+  // 泛音增加亮度
+  let o2=audioCtx.createOscillator(),g2=audioCtx.createGain();
+  o2.type='sine'; o2.frequency.setValueAtTime(7000,t); o2.frequency.exponentialRampToValueAtTime(2400,t+0.06);
+  g2.gain.setValueAtTime(v*0.2,t); g2.gain.exponentialRampToValueAtTime(0.001,t+0.07);
+  o2.connect(g2); g2.connect(audioCtx.destination); o2.start(t); o2.stop(t+0.07);
+}
+function playSlice(speed){ sf(()=>mkSlice(speed||10)); }
+
+// ===== 刀风声 - 轻柔高音 =====
+let swipeNodes=null;
+function startSwipeSound(){
+  ea(); if(swipeNodes)return;
+  let o=audioCtx.createOscillator(),g=audioCtx.createGain(),f=audioCtx.createBiquadFilter();
+  o.type='sine'; o.frequency.value=880;
+  f.type='bandpass'; f.frequency.value=2500; f.Q.value=6;
+  g.gain.value=0;
+  o.connect(f); f.connect(g); g.connect(audioCtx.destination); o.start();
+  swipeNodes={o,f,g};
+  swipeNodes.g.gain.setTargetAtTime(0.04,audioCtx.currentTime,0.02);
+}
+function updateSwipePitch(speed){
+  if(!swipeNodes)return;
+  let hz=2000+Math.min(speed,400)*2;
+  swipeNodes.f.frequency.setTargetAtTime(hz,audioCtx.currentTime,0.04);
+}
+function stopSwipeSound(){
+  if(!swipeNodes)return;
+  swipeNodes.g.gain.setTargetAtTime(0,audioCtx.currentTime,0.05);
+  setTimeout(()=>{if(swipeNodes){try{swipeNodes.o.stop();}catch(e){}swipeNodes=null;}},100);
+}
+
+// ===== 炸弹 - 简单下行音 =====
+function mkBomb(){
+  let t=audioCtx.currentTime;
+  let o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(600,t); o.frequency.exponentialRampToValueAtTime(100,t+0.4);
+  g.gain.setValueAtTime(0.4,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.45);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.45);
+}
+function playBomb(){ sf(mkBomb); }
+
+// ===== 连击 =====
+function mkCombo(n){
+  let t=audioCtx.currentTime;
+  for(let i=0;i<Math.min(n,5);i++){
+    let o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine'; o.frequency.value=800+i*250;
+    g.gain.setValueAtTime(0.15,t+i*0.04); g.gain.exponentialRampToValueAtTime(0.001,t+i*0.04+0.08);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t+i*0.04); o.stop(t+i*0.04+0.08);
+  }
+}
+function playCombo(n){ sf(()=>mkCombo(n||2)); }
+
+// ===== 弹射声 =====
+function playLaunch(){ sf(()=>{
+  let t=audioCtx.currentTime;
+  let o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(500,t); o.frequency.exponentialRampToValueAtTime(900,t+0.04);
+  g.gain.setValueAtTime(0.1,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.05);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.05);
+});}
+
+// ===== 背景音乐 - 清脆铃音旋律 =====
+let bgmOn=false,bgmNodes=[];
+function startBGM(){
+  ea(); if(bgmOn)return; bgmOn=true;
+  let notes=[880,1100,1320,1100,880,1320,1100,880];
+  let idx=0;
+  function chime(){
+    if(!bgmOn)return;
+    let t=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine'; o.frequency.value=notes[idx%notes.length];
+    g.gain.setValueAtTime(0.07,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.15);
+    idx++;
+  }
+  bgmNodes.push({interval:setInterval(chime,700)});
+}
+function stopBGM(){
+  bgmOn=false;
+  for(let n of bgmNodes){if(n.o)try{n.o.stop();}catch(e){}if(n.interval)clearInterval(n.interval);}
+  bgmNodes=[];
+}
+</script>
+</body>
+</html>
